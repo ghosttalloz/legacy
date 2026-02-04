@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Legacy PRO - Contractor Suite</title>
+    <!-- Dependencies: PDF Generation & Signature Pad -->
+    <script src="https://cdnjs.cloudflare.com"></script>
+    <script src="https://cdn.jsdelivr.net"></script>
+    <style>
+        :root { --primary: #1a1a1a; --accent: #ffd700; --blue: #2980b9; --danger: #c0392b; --success: #27ae60; --light: #f8f9fa; }
+        body { font-family: 'Inter', system-ui, sans-serif; background: #eef2f3; margin: 0; padding: 10px; color: var(--primary); }
+        .container { max-width: 800px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 20px 40px rgba(0,0,0,0.15); }
+        .nav-tabs { display: flex; gap: 10px; margin-bottom: 25px; background: #f1f1f1; padding: 5px; border-radius: 12px; }
+        .nav-tabs span { flex: 1; text-align: center; cursor: pointer; padding: 12px; font-weight: 600; border-radius: 10px; transition: 0.2s; color: #666; }
+        .nav-tabs .active { background: white; color: var(--primary); box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .section { background: #fff; border: 1px solid #eee; padding: 20px; border-radius: 15px; margin-bottom: 20px; }
+        h3 { margin-top: 0; border-left: 4px solid var(--accent); padding-left: 10px; }
+        input, select, textarea { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 10px; box-sizing: border-box; font-size: 15px; }
+        button { width: 100%; padding: 15px; border: none; border-radius: 10px; font-weight: bold; cursor: pointer; margin-top: 10px; color: white; text-transform: uppercase; letter-spacing: 1px; }
+        .btn-main { background: var(--primary); }
+        .btn-pdf { background: var(--blue); }
+        .btn-reset { background: var(--danger); font-size: 12px; padding: 8px; margin-top: 20px; }
+        #signature-pad { border: 2px dashed #ccc; background: #fafafa; border-radius: 10px; cursor: crosshair; }
+        .estimate-box { border: 2px solid #333; padding: 25px; border-radius: 10px; background: #fff; position: relative; }
+        .history-item { border: 1px solid #ddd; padding: 15px; border-radius: 12px; margin: 10px 0; position: relative; display: flex; flex-direction: column; gap: 5px; }
+        .status-badge { display: inline-block; padding: 4px 8px; border-radius: 5px; font-size: 12px; font-weight: bold; color: white; width: fit-content; }
+        .status-pending { background: #f39c12; }
+        .status-paid { background: var(--success); }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h1 style="margin:0; letter-spacing: 2px;">LEGACY <span style="font-weight: 300; font-size: 0.5em; color: var(--blue);">PRO</span></h1>
+        <div id="tax-display" style="font-size: 14px; font-weight: bold;"></div>
+    </div>
+    
+    <div class="nav-tabs">
+        <span id="tab-admin" class="active" onclick="showView('admin')">Setup</span>
+        <span id="tab-cust" onclick="showView('cust')">Create</span>
+        <span id="tab-history" onclick="showView('history')">History</span>
+    </div>
+
+    <!-- SETUP VIEW -->
+    <div id="view-admin">
+        <div class="section">
+            <h3>Business Identity</h3>
+            <input type="text" id="compName" placeholder="Company Name" onchange="saveSettings()">
+            <input type="text" id="compPhone" placeholder="Phone Number" onchange="saveSettings()">
+            <input type="text" id="bankInfo" placeholder="Banking (Acc # / Route #)" onchange="saveSettings()">
+            <input type="number" id="taxRate" placeholder="Tax Rate % (e.g. 7.5)" onchange="saveSettings()">
+            <textarea id="politeMsg" placeholder="Polite Closing (e.g. Thank you for choosing Legacy!)" onchange="saveSettings()"></textarea>
+        </div>
+        <div class="section">
+            <h3>Catalog Management</h3>
+            <input type="text" id="servName" placeholder="Service Name">
+            <input type="number" id="mCost" placeholder="Material Cost ($)">
+            <input type="number" id="lCost" placeholder="Labor Cost ($)">
+            <input type="number" id="tFee" placeholder="Travel/Area Fee ($)">
+            <button class="btn-main" onclick="addService()">Add to Catalog</button>
+        </div>
+        <button class="btn-reset" onclick="resetAll()">⚠️ RESET ALL DATA (Wipes Catalog & History)</button>
+    </div>
+
+    <!-- CREATE ESTIMATE VIEW -->
+    <div id="view-cust" class="hidden">
+        <div class="section">
+            <h3>Estimate Details</h3>
+            <select id="selectServ" onchange="updateEstimate()"></select>
+            <input type="file" id="photoFile" accept="image/*" onchange="previewImage(event)">
+            
+            <label style="font-weight: bold; margin-top: 10px; display: block;">Customer Signature:</label>
+            <canvas id="signature-pad" width="400" height="150"></canvas>
+            <button style="background: #999; padding: 5px; width: 100px;" onclick="signaturePad.clear()">Clear</button>
+        </div>
+
+        <div id="estimateOutput" class="estimate-box">
+            <div id="pdf-area">
+                <h2 id="pdf-header" style="border-bottom: 2px solid #333;">Estimate</h2>
+                <div id="pdf-body">Select a service to calculate...</div>
+                <img id="imgDisplay" style="max-width: 100%; border-radius: 10px; margin-top: 15px; display:none;">
+                <div id="sig-display-box" style="margin-top:20px; display:none;">
+                    <p><strong>Approved By (Signature):</strong></p>
+                    <img id="sigImage" style="border-bottom: 1px solid #000; width: 200px;">
+                </div>
+            </div>
+        </div>
+        
+        <button class="btn-main" onclick="saveToHistory()">Save to History</button>
+        <button class="btn-pdf" onclick="exportPDF()">Download Professional PDF</button>
+    </div>
+
+    <!-- HISTORY VIEW -->
+    <div id="view-history" class="hidden">
+        <h3>Records & Tracking</h3>
+        <input type="text" id="historySearch" placeholder="🔍 Search by service, date, or status..." onkeyup="filterHistory()">
+        <div id="history-list"></div>
+    </div>
+</div>
+
+<script>
+    let services = JSON.parse(localStorage.getItem('leg_serv')) || [];
+    let history = JSON.parse(localStorage.getItem('leg_hist')) || [];
+    let signaturePad;
+
+    function showView(v) {
+        ['admin', 'cust', 'history'].forEach(view => {
+            document.getElementById('view-'+view).classList.toggle('hidden', v !== view);
+            document.getElementById('tab-'+(view === 'admin' ? 'admin' : view === 'cust' ? 'cust' : 'history')).classList.toggle('active', v === view);
+        });
+        if(v === 'cust') {
+            populateServices();
+            if(!signaturePad) signaturePad = new SignaturePad(document.getElementById('signature-pad'));
+        }
+        if(v === 'history') showHistory();
+    }
+
+    function addService() {
+        const n = document.getElementById('servName').value;
+        const m = parseFloat(document.getElementById('mCost').value) || 0;
+        const l = parseFloat(document.getElementById('lCost').value) || 0;
+        const t = parseFloat(document.getElementById('tFee').value) || 0;
+        if(!n) return alert("Missing Service Name");
+        services.push({ n, m, l, t, sub: m + l + t });
+        localStorage.setItem('leg_serv', JSON.stringify(services));
+        alert("Service Added!");
+    }
+
+    function populateServices() {
+        const sel = document.getElementById('selectServ');
+        sel.innerHTML = '<option value="">-- Choose Service --</option>';
+        services.forEach((s, i) => sel.innerHTML += `<option value="${i}">${s.n}</option>`);
+    }
+
+    function updateEstimate() {
+        const i = document.getElementById('selectServ').value;
+        if(i === "") return;
+        const s = services[i];
+        const taxR = parseFloat(localStorage.getItem('leg_tax')) || 0;
+        const taxVal = s.sub * (taxR / 100);
+        const total = s.sub + taxVal;
+
+        document.getElementById('pdf-header').innerText = document.getElementById('compName').value || "Project Estimate";
+        document.getElementById('pdf-body').innerHTML = `
+            <p><strong>Contact:</strong> ${document.getElementById('compPhone').value}</p>
+            <p><strong>Service:</strong> ${s.n}</p>
+            <div style="background: #f1f1f1; padding: 10px; border-radius: 8px;">
+                Material: $${s.m} | Labor: $${s.l} | Travel: $${s.t}<br>
+                Subtotal: $${s.sub.toFixed(2)} | Tax (${taxR}%): $${taxVal.toFixed(2)}
+            </div>
+            <h2 style="color:var(--success);">Grand Total: $${total.toFixed(2)}</h2>
+            <p><small>Payment Info: ${document.getElementById('bankInfo').value}</small></p>
+            <p><em>${document.getElementById('politeMsg').value}</em></p>
+        `;
+    }
+
+    function previewImage(e) {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const img = document.getElementById('imgDisplay');
+            img.src = reader.result;
+            img.style.display = 'block';
+        };
+        reader.readAsDataURL(e.target.files[0]);
+    }
+
+    function saveToHistory() {
+        const i = document.getElementById('selectServ').value;
+        if(i === "") return;
+        
+        const sigData = signaturePad.isEmpty() ? null : signaturePad.toDataURL();
+        const entry = {
+            id: Date.now(),
+            name: services[i].n,
+            date: new Date().toLocaleDateString(),
+            html: document.getElementById('pdf-body').innerHTML,
+            status: 'Pending',
+            sig: sigData
+        };
+        history.push(entry);
+        localStorage.setItem('leg_hist', JSON.stringify(history));
+        alert("Estimate Saved to Records");
+    }
+
+    function showHistory(filter = "") {
+        const container = document.getElementById('history-list');
+        container.innerHTML = "";
+        history.filter(h => h.name.toLowerCase().includes(filter.toLowerCase()) || h.status.toLowerCase().includes(filter.toLowerCase())).forEach(item => {
+            container.innerHTML += `
+                <div class="history-item">
+                    <span style="position:absolute; right:10px; cursor:pointer; color:red;" onclick="deleteRecord(${item.id})">Delete</span>
+                    <strong>${item.name}</strong> (${item.date})
+                    <span class="status-badge ${item.status === 'Paid' ? 'status-paid' : 'status-pending'}" onclick="toggleStatus(${item.id})">${item.status} (Click to toggle)</span>
+                    <div style="font-size: 13px; margin-top:5px;">${item.html}</div>
+                    ${item.sig ? `<img src="${item.sig}" style="width:100px; border:1px solid #ccc; margin-top:5px;">` : ''}
+                </div>`;
+        });
+    }
+
+    function toggleStatus(id) {
+        const idx = history.findIndex(h => h.id === id);
+        history[idx].status = history[idx].status === 'Pending' ? 'Paid' : 'Pending';
+        localStorage.setItem('leg_hist', JSON.stringify(history));
+        showHistory(document.getElementById('historySearch').value);
+    }
+
+    function exportPDF() {
+        if (!signaturePad.isEmpty()) {
+            document.getElementById('sigImage').src = signaturePad.toDataURL();
+            document.getElementById('sig-display-box').style.display = 'block';
+        }
+        const element = document.getElementById('pdf-area');
+        html2pdf().from(element).set({ margin: 0.5, filename: 'Legacy_Invoice.pdf' }).save().then(() => {
+            document.getElementById('sig-display-box').style.display = 'none';
+        });
+    }
+
+    function saveSettings() {
+        const s = {
+            n: document.getElementById('compName').value,
+            p: document.getElementById('compPhone').value,
+            b: document.getElementById('bankInfo').value,
+            m: document.getElementById('politeMsg').value,
+            t: document.getElementById('taxRate').value
+        };
+        localStorage.setItem('leg_set', JSON.stringify(s));
+        localStorage.setItem('leg_tax', s.t);
+        document.getElementById('tax-display').innerText = `Tax: ${s.t}%`;
+    }
+
+    function resetAll() {
+        if(confirm("Permanently delete all services and history?")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    window.onload = () => {
+        const s = JSON.parse(localStorage.getItem('leg_set'));
+        if(s) {
+            document.getElementById('compName').value = s.n;
+            document.getElementById('compPhone').value = s.p;
+            document.getElementById('bankInfo').value = s.b;
+            document.getElementById('politeMsg').value = s.m;
+            document.getElementById('taxRate').value = s.t;
+            document.getElementById('tax-display').innerText = `Tax: ${s.t || 0}%`;
+        }
+    };
+</script>
+</body>
+</html>
